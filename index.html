@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Cattle &amp; Counterparties: A Futures and Forwards Simulator</title>
+  <link rel="stylesheet" href="assets/cob-brand.css">
+  <link rel="stylesheet" href="style.css">
+
+  <!-- Anonymous, cookieless aggregate usage counts (GoatCounter). -->
+  <script data-goatcounter="https://epzmckee.goatcounter.com/count"
+          async src="//gc.zgo.at/count.js"></script>
+</head>
+<body data-mode="TR">
+
+  <a href="#main" class="skip-link">Skip to main content</a>
+
+  <!-- WT COB institutional masthead (shared) -->
+  <header class="cob-brand" role="banner">
+    <div class="cob-brand__inner">
+      <img class="cob-brand__seal" src="assets/cob-seal.png" alt="West Texas A&amp;M University · Paul and Virginia Engler College of Business seal">
+      <div class="cob-brand__wordmark">
+        <span class="cob-brand__university">West Texas A&amp;M University</span>
+        <span class="cob-brand__college">Paul and Virginia Engler College of Business</span>
+      </div>
+    </div>
+    <div class="cob-brand__rule"></div>
+  </header>
+
+  <header>
+    <h1>Cattle &amp; Counterparties: A Futures and Forwards Simulator</h1>
+    <div class="header-meta">
+      <span id="mode-label"></span>
+      <span id="turn-indicator"></span>
+    </div>
+  </header>
+
+  <main id="main">
+
+  <!-- Menu -->
+  <section id="menu">
+    <h2>Choose your rancher</h2>
+    <p>A five-month hedging simulator. Lock in your herd's sale price once with a long-dated cattle hedge, then each month decide afresh whether to lock next month's feed forward or float at spot — committing before the month's shocks roll. Settle after Month 5.</p>
+    <div class="menu-cards">
+      <button id="start-tr" class="menu-card tr">
+        <h3>Theodore Roosevelt</h3>
+        <p class="subtitle">Dakota Territory, 1886</p>
+        <p class="desc">Standardized exchange-traded <abbr title="A futures contract is marked-to-market every period: each month the change in the cattle futures price is debited or credited directly to your cash. If MTM losses drive cash below zero, you must borrow, sell cattle, or liquidate the hedge before continuing — that is your margin call. Your feed (grain) is hedged month by month: each month you lock next month's feed at that month's forward price, or float at spot.">futures</abbr>. Cash settled. Monthly mark-to-market. Contracts trade in batches of 40.</p>
+      </button>
+      <button id="start-herc" class="menu-card herc">
+        <h3>Hercules</h3>
+        <p class="subtitle">Classical Antiquity</p>
+        <p class="desc">Bespoke OTC <abbr title="A forward contract is private and bilateral. The king delivers — or doesn't — on his honor. Each month you can re-lock next month's grain at that month's forward price, and his trust is rolled to decide whether that grain forward is honored or you end up buying at spot. At settlement, one final trust roll decides the long-dated cattle forward.">forwards</abbr> with King Eurystheus. No margin. Physical delivery. Real <abbr title="Counterparty risk: the chance the other side fails to honor the contract. Here it is rolled each month for grain delivery and once again at settlement for cattle.">counterparty risk</abbr>.</p>
+      </button>
+    </div>
+  </section>
+
+  <!-- Main game -->
+  <section id="game" class="hidden">
+
+    <div class="ledger">
+
+      <!-- LEFT: Ranch -->
+      <div class="panel ranch">
+        <h2>The Ranch</h2>
+        <div class="row"><span class="label">🐄 Herd Size</span><span id="herd" class="val"></span></div>
+        <div class="row"><span class="label">Local Spot Cattle</span><span id="spot-cattle" class="val"></span></div>
+        <div class="row"><span class="label">🌾 Local Spot Grain</span><span id="spot-grain" class="val"></span></div>
+        <div class="event-box">
+          <div class="event-label">Latest News</div>
+          <div id="last-event" class="event-text"></div>
+        </div>
+      </div>
+
+      <!-- RIGHT: Ledger / Exchange -->
+      <div class="panel exchange">
+        <h2>The Ledger</h2>
+        <div class="row"><span class="label">💰 Cash</span><span id="cash" class="val big"></span></div>
+        <div class="row"><span class="label">🏦 Debt</span><span id="debt" class="val"></span></div>
+        <div class="row"><span class="label">Futures Cattle</span><span id="fut-cattle" class="val"></span></div>
+        <div class="row"><span class="label">Futures Grain</span><span id="fut-grain" class="val"></span></div>
+        <div class="row"><span class="label"><abbr title="Basis = spot − futures. It measures how far the local cash price sits from the futures price. A hedge only fully protects you if the basis behaves; when it moves against you (e.g. the Railroad Strike: local spot crashes while futures soar) that gap is basis risk.">Cattle basis</abbr></span><span id="basis-cattle" class="val"></span></div>
+        <div class="row"><span class="label"><abbr title="Basis = spot − futures for grain. Watch it move when feed-supply shocks hit the local market differently than the futures.">Grain basis</abbr></span><span id="basis-grain" class="val"></span></div>
+        <div class="row"><span class="label">Cattle Short (fwd)</span><span id="cattle-short" class="val"></span></div>
+        <div class="row"><span class="label">Grain Locked (mo.)</span><span id="grain-locked" class="val"></span></div>
+        <div class="row" id="mtm-row">
+          <span class="label"><abbr title="Mark-to-Market on the cattle futures: each month the change in the futures price is settled in cash. Gains add to your bank; losses drain it and can trigger a margin call.">Cattle MTM</abbr> (mo.)</span>
+          <span id="mtm" class="val"></span>
+        </div>
+        <div class="row" id="hedge-pnl-row">
+          <span class="label"><abbr title="What this month's grain forward earned or cost versus simply buying feed at spot: locked quantity × (spot − lock price). Positive means the lock protected you; negative means floating would have been cheaper.">Grain hedge P&amp;L</abbr> (mo.)</span>
+          <span id="hedge-pnl" class="val"></span>
+        </div>
+        <div class="row" id="trust-row">
+          <span class="label"><abbr title="Counterparty trust: the king's likelihood of honoring the contract at settlement. A low number means a high chance of default.">Counterparty Trust</abbr></span>
+          <span id="trust" class="val"></span>
+        </div>
+        <div class="trust-bar-wrap"><div id="trust-bar" class="trust-bar"></div></div>
+      </div>
+
+    </div>
+
+    <!-- Action panel -->
+    <div id="actions">
+      <!-- DECIDE: lock this month's grain forward (Month 1 also sets the cattle hedge) -->
+      <form id="decision-actions" class="hidden">
+        <h3 id="decision-heading">Lock Your Feed Forward</h3>
+        <p id="hedge-hint" class="hint"></p>
+        <div id="cattle-setup" class="hidden">
+          <label>Cattle to short — one-time revenue hedge, held to settlement:
+            <input id="hedge-cattle" type="number" min="0" step="1" value="0">
+          </label>
+        </div>
+        <label>Grain to lock this month (your feed input hedge):
+          <input id="lock-grain" type="number" min="0" step="1" placeholder="0">
+        </label>
+        <button type="submit">Lock &amp; Resolve Month</button>
+      </form>
+
+      <!-- REVIEW: see the month's outcome, manage any cash shortfall, then advance -->
+      <div id="review-actions" class="hidden">
+        <button id="advance-btn" class="primary">Next Month</button>
+        <div class="inline-action">
+          <input id="borrow-amount" type="number" min="0" step="1" placeholder="amount">
+          <button id="borrow-btn">Borrow Cash (10%/mo.)</button>
+        </div>
+        <div class="inline-action">
+          <input id="sell-qty" type="number" min="0" step="1" placeholder="head">
+          <button id="sell-btn">Emergency Spot Sale</button>
+        </div>
+        <button id="liquidate-btn">Liquidate Cattle Hedge</button>
+        <div id="cash-warning" class="warning hidden" role="alert">
+          ⚠ Cash is below zero. Borrow, sell, or liquidate before advancing.
+        </div>
+      </div>
+    </div>
+
+    <div id="log-wrap">
+      <h3>Activity Log</h3>
+      <div id="log"></div>
+    </div>
+
+  </section>
+
+  <!-- End screen -->
+  <section id="end" class="hidden">
+    <h2>Settlement Complete</h2>
+    <div class="end-grid">
+      <div><div class="end-label">Final Cash</div><div id="final-cash" class="end-val"></div></div>
+      <div><div class="end-label">Unhedged Benchmark</div><div id="final-bench" class="end-val"></div></div>
+      <div><div class="end-label">Hedge vs Unhedged</div><div id="final-delta" class="end-val"></div></div>
+      <div><div class="end-label">Return vs. No-Hedge</div><div id="final-roi" class="end-val"></div></div>
+    </div>
+    <p id="final-verdict" class="verdict"></p>
+
+    <!-- ===== Teaching debrief ===== -->
+    <div class="sparkline-wrap">
+      <div class="sparkline-title">Operating profit by month</div>
+      <div class="sparkline" id="spark-debrief"></div>
+    </div>
+
+    <div class="debrief-section">
+      <h3>Your hedge strategy</h3>
+      <div id="db-strategy"></div>
+    </div>
+
+    <div class="debrief-section counterfactual-section">
+      <h3>What if you had hedged differently?</h3>
+      <p class="section-lede">Same world, same shocks — only your hedging changes.</p>
+      <div id="db-counterfactual"></div>
+    </div>
+
+    <div class="debrief-section skill-luck-section">
+      <h3>Skill vs. luck</h3>
+      <div id="db-skill-luck"></div>
+    </div>
+
+    <div class="debrief-section">
+      <h3>Profit volatility</h3>
+      <div id="db-volatility"></div>
+    </div>
+
+    <div class="debrief-section insights-section">
+      <h3>Key takeaway</h3>
+      <div id="db-lesson"></div>
+    </div>
+
+    <h3 class="end-log-heading">Settlement Log</h3>
+    <div id="end-log"></div>
+
+    <div class="debrief-actions">
+      <button id="copy-summary" class="secondary">Copy Summary</button>
+      <button id="play-again" class="primary">Play Again</button>
+    </div>
+  </section>
+
+  </main>
+
+  <script src="game.js"></script>
+  <footer class="bottombar">
+    <span>Futures and Forwards in Two Historical Settings — a teaching simulation. Made by Eric McKee.</span>
+  </footer>
+</body>
+</html>
