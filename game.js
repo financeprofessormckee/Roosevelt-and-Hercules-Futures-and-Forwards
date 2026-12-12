@@ -265,7 +265,8 @@ function newGame(mode) {
     },
   };
   log(`New game: ${mode === "TR" ? "Theodore Roosevelt — Dakota Territory, 1886" : "Hercules — Classical Antiquity"}.`);
-  log(`Starting prices — Spot Cattle $${INITIAL.spotCattle}, Futures Cattle $${INITIAL.futCattle}, Spot Grain $${INITIAL.spotGrain}, Futures Grain $${INITIAL.futGrain}.`);
+  const contract = mode === "TR" ? "Futures" : "Forward";
+  log(`Starting prices — Spot Cattle ${fmtMoney(INITIAL.spotCattle)}, ${contract} Cattle ${fmtMoney(INITIAL.futCattle)}, Spot Grain ${fmtMoney(INITIAL.spotGrain)}, ${contract} Grain ${fmtMoney(INITIAL.futGrain)}.`);
   trackEvent('start-' + mode, mode === 'TR' ? 'Started Roosevelt (futures)' : 'Started Hercules (forwards)');
 }
 
@@ -283,34 +284,35 @@ function validateQty(qty, label) {
   }
 }
 
-// The cattle leg: a single long-dated forward, locked once at Month 1 at the
-// then-current futures price and held to settlement.
+// The cattle leg: one short futures or forward position, locked in Month 1.
 function placeCattleHedge(cattleQty) {
-  validateQty(cattleQty, "Cattle short");
   state.cattleShort = cattleQty;
   state.cattleStrike = state.futCattle;
   state.cattleHedgeSet = true;
   state.placedCattleShort = cattleQty;
   log(cattleQty > 0
-    ? `Cattle hedge locked: short ${cattleQty} @ $${state.cattleStrike.toFixed(2)} (held to settlement).`
+    ? `Cattle hedge locked: short ${cattleQty} @ ${fmtMoney(state.cattleStrike)} (held to settlement).`
     : `No cattle hedge — the herd's sale price floats with the market.`);
 }
 
 // The grain leg: this month's rolling one-month hedge, locked at the current
 // forward price *before* the month's events roll.
 function lockGrain(grainQty) {
-  validateQty(grainQty, "Grain lock");
   state.grainLockQty = grainQty;
   state.grainLockPrice = state.futGrain;
   log(grainQty > 0
-    ? `Month ${state.turn}: locked ${grainQty} grain forward @ $${state.grainLockPrice.toFixed(2)}.`
+    ? `Month ${state.turn}: locked ${grainQty} grain forward @ ${fmtMoney(state.grainLockPrice)}.`
     : `Month ${state.turn}: no grain locked — feeding at spot this month.`);
 }
 
 // Entry point from the decision panel each month. On Month 1 it also places the
 // one-time cattle hedge. Then the month resolves (event + accounting + feed).
 function submitDecision(grainQty, cattleQty) {
-  if (!state.cattleHedgeSet) placeCattleHedge(cattleQty);
+  const openingHedge = !state.cattleHedgeSet;
+  if (openingHedge) validateQty(cattleQty, "Cattle short");
+  validateQty(grainQty, "Grain lock");
+
+  if (openingHedge) placeCattleHedge(cattleQty);
   lockGrain(grainQty);
   if (state.turn === 1) trackEvent('hedge-placed', 'Placed opening hedge');
   resolveMonth();
@@ -346,7 +348,7 @@ function resolveMonth() {
     state.cash += cattleMtm;
     state.lastMtm = cattleMtm;
     if (cattleMtm !== 0) {
-      log(`Cattle mark-to-market: futures ${dCattle >= 0 ? "+" : ""}$${dCattle.toFixed(2)} × short ${state.cattleShort} = ${fmtMoney(cattleMtm)} to cash.`);
+      log(`Cattle mark-to-market: futures ${dCattle >= 0 ? "+" : ""}${fmtMoney(dCattle)} × short ${state.cattleShort} = ${fmtMoney(cattleMtm)} to cash.`);
     }
     if (cattleMtm < 0) state.flashCash = true;
   } else if (state.mode === "HERC") {
@@ -362,7 +364,7 @@ function resolveMonth() {
   const need = state.herd;
   const physicalFeed = need * state.spotGrain;
   state.cash -= physicalFeed;
-  log(`Upkeep: fed ${need} head @ spot $${state.spotGrain.toFixed(2)} = ${fmtMoney(-physicalFeed)}.`);
+  log(`Upkeep: fed ${need} head @ spot ${fmtMoney(state.spotGrain)} = ${fmtMoney(-physicalFeed)}.`);
 
   // Draw the king's grain-honor roll every month (even when no grain is locked) so
   // the debrief can replay full-hedge counterfactuals against the identical roll.
@@ -383,7 +385,7 @@ function resolveMonth() {
       hedgePnl = state.grainLockQty * (state.spotGrain - state.grainLockPrice);
       state.cash += hedgePnl;
       const verdict = hedgePnl >= 0 ? "hedge paid off" : "floating would have been cheaper";
-      log(`Grain hedge: locked ${state.grainLockQty} @ $${state.grainLockPrice.toFixed(2)}; spot settled $${state.spotGrain.toFixed(2)} → ${fmtMoney(hedgePnl)} (${verdict}).`);
+      log(`Grain hedge: locked ${state.grainLockQty} @ ${fmtMoney(state.grainLockPrice)}; spot settled ${fmtMoney(state.spotGrain)} → ${fmtMoney(hedgePnl)} (${verdict}).`);
     }
   }
   state.monthHedgePnl = hedgePnl;
@@ -428,14 +430,14 @@ function emergencySell(qty) {
   const proceeds = qty * state.spotCattle;
   state.herd -= qty;
   state.cash += proceeds;
-  log(`Emergency spot sale: ${qty} head @ $${state.spotCattle.toFixed(2)} = ${fmtMoney(proceeds)}.`);
+  log(`Emergency spot sale: ${qty} head @ ${fmtMoney(state.spotCattle)} = ${fmtMoney(proceeds)}.`);
 }
 
 function liquidateHedge() {
   if (state.mode !== "TR") throw new Error("Only available in Roosevelt mode.");
   if (state.cattleShort === 0) throw new Error("No cattle hedge to liquidate.");
   // Already MTM'd to today's futures, so closing here is cash-neutral.
-  log(`Liquidated cattle hedge: short ${state.cattleShort} closed. No further margin calls.`);
+  log(`Liquidated cattle hedge: short ${state.cattleShort} closed. No cash was raised. Future cattle margin calls stop.`);
   state.cattleShort = 0;
   state.liquidatedHedge = true;
 }
@@ -481,7 +483,7 @@ function settle() {
   // Sell physical herd at spot.
   const physicalRevenue = state.herd * state.spotCattle;
   state.cash += physicalRevenue;
-  log(`Sold ${state.herd} head @ spot $${state.spotCattle.toFixed(2)} = ${fmtMoney(physicalRevenue)}.`);
+  log(`Sold ${state.herd} head @ spot ${fmtMoney(state.spotCattle)} = ${fmtMoney(physicalRevenue)}.`);
 
   // Settle derivatives.
   if (state.mode === "TR") {
@@ -503,7 +505,7 @@ function settle() {
         // to: buy spot to cover any shortfall, then deliver at strike.)
         const cashSettle = state.cattleShort * (state.cattleStrike - state.spotCattle);
         state.cash += cashSettle;
-        log(`King Eurystheus honors the forward (rolled ${roll.toFixed(0)} vs trust ${state.trust}). ${state.cattleShort} head cash-settled at strike $${state.cattleStrike.toFixed(2)}: ${fmtMoney(cashSettle)}.`);
+        log(`King Eurystheus honors the forward (rolled ${roll.toFixed(0)} vs trust ${state.trust}). ${state.cattleShort} head cash-settled at strike ${fmtMoney(state.cattleStrike)}: ${fmtMoney(cashSettle)}.`);
         // Delivery shortfall penalty: held fewer cattle at delivery than contracted.
         if (heldAtDelivery < state.cattleShort) {
           state.cash -= 1000;
@@ -793,10 +795,10 @@ function computeDebrief() {
 
 const $ = (sel) => document.querySelector(sel);
 
-// Render a basis figure (spot − futures) with sign and pos/neg colouring.
+// Render spot minus the current contract quote with sign and pos/neg colouring.
 function setBasis(sel, basis) {
   const el = $(sel);
-  el.textContent = `${basis >= 0 ? "+" : "−"}$${Math.abs(basis).toFixed(2)}`;
+  el.textContent = `${basis >= 0 ? "+" : "−"}${fmtMoney(Math.abs(basis))}`;
   el.classList.toggle("negative", basis < 0);
   el.classList.toggle("positive", basis > 0);
 }
@@ -835,14 +837,15 @@ function render() {
   $("#end").classList.add("hidden");
   focusScreen("#game");
 
+  const futuresMode = state.mode === "TR";
   document.body.dataset.mode = state.mode;
-  $("#mode-label").textContent = state.mode === "TR" ? "Roosevelt — Futures (1886)" : "Hercules — Forwards (Antiquity)";
+  $("#mode-label").textContent = futuresMode ? "Roosevelt — Futures (1886)" : "Hercules — Forwards (Antiquity)";
   $("#turn-indicator").textContent = `Month ${state.turn} / 5`;
 
   // Ranch panel
   $("#herd").textContent = state.herd;
-  $("#spot-cattle").textContent = `$${state.spotCattle.toFixed(2)}`;
-  $("#spot-grain").textContent = `$${state.spotGrain.toFixed(2)}`;
+  $("#spot-cattle").textContent = fmtMoney(state.spotCattle);
+  $("#spot-grain").textContent = fmtMoney(state.spotGrain);
   $("#last-event").textContent = state.lastEvent
     ? `${state.lastEvent.name} — ${state.lastEvent.flavor}`
     : "(quiet so far)";
@@ -856,17 +859,27 @@ function render() {
     state.flashCash = false;
   }
   $("#debt").textContent = state.debt > 0 ? fmtMoney(state.debt) : "—";
-  $("#fut-cattle").textContent = `$${state.futCattle.toFixed(2)}`;
-  $("#fut-grain").textContent = `$${state.futGrain.toFixed(2)}`;
+  $("#fut-cattle").textContent = fmtMoney(state.futCattle);
+  $("#fut-grain").textContent = fmtMoney(state.futGrain);
   $("#cattle-short").textContent = state.cattleShort > 0
-    ? `${state.cattleShort} @ $${state.cattleStrike.toFixed(2)}`
+    ? `${state.cattleShort} @ ${fmtMoney(state.cattleStrike)}`
     : "—";
   $("#grain-locked").textContent = state.grainLockQty > 0
-    ? `${state.grainLockQty} @ $${state.grainLockPrice.toFixed(2)}`
+    ? `${state.grainLockQty} @ ${fmtMoney(state.grainLockPrice)}`
     : "—";
 
-  // Basis = spot − futures. Negative when futures trade above spot (the normal
-  // contango here); swings hard on "Railroad Strike!" (spot craters, futures soar).
+  const contract = futuresMode ? "Futures" : "Forward";
+  $("#fut-cattle-label").textContent = `${contract} Cattle`;
+  $("#fut-grain-label").textContent = `${contract} Grain`;
+  $("#cattle-short-label").textContent = `Cattle Short (${contract.toLowerCase()})`;
+  $("#basis-cattle-label").textContent = futuresMode ? "Cattle basis" : "Cattle spot − forward";
+  $("#basis-cattle-label").title = futuresMode
+    ? "Basis = spot − futures. It measures how far the local cash price sits from the futures price. A hedge only fully protects you if the basis behaves; when it moves against you (e.g. the Railroad Strike: local spot crashes while futures soar) that gap is basis risk."
+    : "Difference between the current local spot price and the quoted cattle forward price. An honored forward locks the agreed price on the contracted quantity.";
+  $("#basis-grain-label").textContent = futuresMode ? "Grain basis" : "Grain spot − forward";
+  $("#basis-grain-label").title = futuresMode
+    ? "Basis = spot − futures for grain. Watch it move when feed-supply shocks hit the local market differently than the futures."
+    : "Difference between the current local spot price and the quoted grain forward price. An honored forward settles at the agreed lock price on the contracted quantity.";
   setBasis("#basis-cattle", state.spotCattle - state.futCattle);
   setBasis("#basis-grain", state.spotGrain - state.futGrain);
 
@@ -909,7 +922,7 @@ function render() {
       : "Bespoke forward: any integer quantity.";
     $("#hedge-hint").textContent =
       `Feed need this month: ${state.herd} head. Lock grain now at the forward price `
-      + `$${state.futGrain.toFixed(2)} — the events roll after you commit. ${sizeRule}`
+      + `${fmtMoney(state.futGrain)} — the events roll after you commit. ${sizeRule}`
       + (state.mode === "HERC" ? " The king's trust is rolled each month for delivery." : "");
     $("#lock-grain").placeholder = `0 – ${state.herd}`;
   } else {
@@ -919,7 +932,8 @@ function render() {
     $("#advance-btn").disabled = cashShort;
     $("#advance-btn").textContent = state.turn >= 5 ? "Settle" : `Next Month (${state.turn + 1})`;
     $("#cash-warning").classList.toggle("hidden", !cashShort);
-    $("#liquidate-btn").classList.toggle("hidden", state.mode !== "TR");
+    $("#liquidate-btn").classList.toggle("hidden", !futuresMode);
+    $("#liquidate-hint").classList.toggle("hidden", !futuresMode);
     $("#liquidate-btn").disabled = state.cattleShort === 0;
   }
 

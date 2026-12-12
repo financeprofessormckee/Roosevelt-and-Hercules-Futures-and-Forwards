@@ -44,7 +44,7 @@
       <button id="start-tr" class="menu-card tr">
         <h3>Theodore Roosevelt</h3>
         <p class="subtitle">Dakota Territory, 1886</p>
-        <p class="desc">Standardized exchange-traded <abbr title="A futures contract is marked-to-market every period: each month the change in the cattle futures price is debited or credited directly to your cash. If MTM losses drive cash below zero, you must borrow, sell cattle, or liquidate the hedge before continuing — that is your margin call. Your feed (grain) is hedged month by month: each month you lock next month's feed at that month's forward price, or float at spot.">futures</abbr>. Cash settled. Monthly mark-to-market. Contracts trade in batches of 40.</p>
+        <p class="desc">Standardized exchange-traded <abbr title="A futures contract is marked-to-market every period: each month the change in the cattle futures price is debited or credited directly to your cash. If MTM losses drive cash below zero, borrow cash or sell cattle to cover the shortfall before continuing. Closing the cattle hedge stops future cattle margin calls and leaves your current cash balance unchanged. Your feed (grain) is hedged month by month: each month you lock next month's feed at that month's forward price, or float at spot.">futures</abbr>. Cash settled. Monthly mark-to-market. Contracts trade in batches of 40.</p>
       </button>
       <button id="start-herc" class="menu-card herc">
         <h3>Hercules</h3>
@@ -76,11 +76,11 @@
         <h2>The Ledger</h2>
         <div class="row"><span class="label">💰 Cash</span><span id="cash" class="val big"></span></div>
         <div class="row"><span class="label">🏦 Debt</span><span id="debt" class="val"></span></div>
-        <div class="row"><span class="label">Futures Cattle</span><span id="fut-cattle" class="val"></span></div>
-        <div class="row"><span class="label">Futures Grain</span><span id="fut-grain" class="val"></span></div>
-        <div class="row"><span class="label"><abbr title="Basis = spot − futures. It measures how far the local cash price sits from the futures price. A hedge only fully protects you if the basis behaves; when it moves against you (e.g. the Railroad Strike: local spot crashes while futures soar) that gap is basis risk.">Cattle basis</abbr></span><span id="basis-cattle" class="val"></span></div>
-        <div class="row"><span class="label"><abbr title="Basis = spot − futures for grain. Watch it move when feed-supply shocks hit the local market differently than the futures.">Grain basis</abbr></span><span id="basis-grain" class="val"></span></div>
-        <div class="row"><span class="label">Cattle Short (fwd)</span><span id="cattle-short" class="val"></span></div>
+        <div class="row"><span class="label" id="fut-cattle-label">Futures Cattle</span><span id="fut-cattle" class="val"></span></div>
+        <div class="row"><span class="label" id="fut-grain-label">Futures Grain</span><span id="fut-grain" class="val"></span></div>
+        <div class="row"><span class="label"><abbr id="basis-cattle-label">Cattle basis</abbr></span><span id="basis-cattle" class="val"></span></div>
+        <div class="row"><span class="label"><abbr id="basis-grain-label">Grain basis</abbr></span><span id="basis-grain" class="val"></span></div>
+        <div class="row"><span class="label" id="cattle-short-label">Cattle Short (futures)</span><span id="cattle-short" class="val"></span></div>
         <div class="row"><span class="label">Grain Locked (mo.)</span><span id="grain-locked" class="val"></span></div>
         <div class="row" id="mtm-row">
           <span class="label"><abbr title="Mark-to-Market on the cattle futures: each month the change in the futures price is settled in cash. Gains add to your bank; losses drain it and can trigger a margin call.">Cattle MTM</abbr> (mo.)</span>
@@ -127,9 +127,10 @@
           <input id="sell-qty" type="number" min="0" step="1" placeholder="head">
           <button id="sell-btn">Emergency Spot Sale</button>
         </div>
-        <button id="liquidate-btn">Liquidate Cattle Hedge</button>
+        <button id="liquidate-btn" aria-describedby="liquidate-hint">Liquidate Cattle Hedge</button>
+        <p id="liquidate-hint" class="hint">Closing the hedge stops future cattle margin calls and leaves your current cash balance unchanged.</p>
         <div id="cash-warning" class="warning hidden" role="alert">
-          ⚠ Cash is below zero. Borrow, sell, or liquidate before advancing.
+          ⚠ Cash is below zero. Borrow cash or sell cattle to cover the shortfall before advancing.
         </div>
       </div>
     </div>
